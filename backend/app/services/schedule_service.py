@@ -1,8 +1,9 @@
+import copy
 import uuid
 import io
 import csv
 import asyncio
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.domain.enums import Algorithm, SolverStatus
 from app.schemas.schedule import (
@@ -15,6 +16,7 @@ from app.schemas.schedule import (
 )
 from app.validation.input_validator import validate_scenario
 from app.validation.schedule_validator import validate_assignments
+from app.validation.shortage_explainer import explain_unfilled_positions
 from app.optimization.milp_scheduler import MILPScheduler
 from app.optimization.recovery_milp_scheduler import RecoveryMILPScheduler
 from app.optimization.greedy_scheduler import GreedyScheduler
@@ -33,10 +35,45 @@ class ExportNotPermittedError(Exception):
 
 
 async def solve_schedule(
-    session: AsyncSession, request: SolveRequest
+    session: AsyncSession,
+    request: SolveRequest,
+    organization_id: str = repository.DEFAULT_ORG_ID,
+    plant_id: str = repository.DEFAULT_PLANT_ID,
 ) -> SolveResponse:
-    # 1. Load scenario
-    scenario = await get_scenario_domain(session, request.scenario_id)
+    # 1. Load scenario (tenant-scoped)
+    base_scenario = await get_scenario_domain(
+        session, request.scenario_id, organization_id=organization_id
+    )
+    scenario = copy.deepcopy(base_scenario)
+
+    # Apply optional runtime disruption / policy overrides without mutating stored base scenario
+    if request.absent_employee_ids:
+        absent_set = set(request.absent_employee_ids)
+        for emp in scenario.employees:
+            if emp.id in absent_set:
+                emp.is_absent = True
+
+    if request.absenteeism_rate is not None and request.absenteeism_rate > 0.0:
+        target_absent = min(
+            len(scenario.employees),
+            round(len(scenario.employees) * request.absenteeism_rate),
+        )
+        already_absent = sum(1 for emp in scenario.employees if emp.is_absent)
+        for emp in scenario.employees:
+            if already_absent >= target_absent:
+                break
+            if not emp.is_absent:
+                emp.is_absent = True
+                already_absent += 1
+
+    if request.demand_multiplier is not None and request.demand_multiplier != 1.0:
+        for d in scenario.demands:
+            d.required_headcount = max(1, round(d.required_headcount * request.demand_multiplier))
+
+    if request.overtime_enabled is False:
+        for emp in scenario.employees:
+            emp.overtime_opt_in = False
+            emp.max_overtime_hours = 0.0
 
     # 2. Input validation
     val_result = validate_scenario(scenario)
@@ -116,6 +153,16 @@ async def solve_schedule(
         for a in outcome.assignments
     ]
 
+    explanations: list[str] = []
+    if metrics.unfilled_positions > 0 or outcome.status == SolverStatus.INFEASIBLE:
+        explanations = explain_unfilled_positions(
+            scenario=scenario,
+            assignments=outcome.assignments,
+            status=outcome.status,
+            min_rest_hours=request.objective.min_rest_hours,
+            qualification_policy=request.objective.qualification_policy,
+        )
+
     response = SolveResponse(
         run_id=run_id,
         scenario_id=scenario.id,
@@ -127,34 +174,53 @@ async def solve_schedule(
         metrics=metrics,
         violations=violations,
         warnings=warnings,
-        created_at=datetime.utcnow(),
+        explanations=explanations,
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
     )
 
     # 9. Persist run
-    await repository.save_run(session, response)
+    await repository.save_run(
+        session, response, organization_id=organization_id, plant_id=plant_id
+    )
     return response
 
 
-async def get_run(session: AsyncSession, run_id: str) -> SolveResponse:
-    run = await repository.get_run(session, run_id)
+async def get_run(
+    session: AsyncSession,
+    run_id: str,
+    organization_id: str | None = None,
+) -> SolveResponse:
+    run = await repository.get_run(session, run_id, organization_id=organization_id)
     if not run:
         raise RunNotFoundError(f"Schedule run '{run_id}' not found")
     return run
 
 
 async def list_runs(
-    session: AsyncSession, scenario_id: str | None = None
+    session: AsyncSession,
+    scenario_id: str | None = None,
+    organization_id: str | None = None,
 ) -> list[RunSummary]:
-    return await repository.list_runs(session, scenario_id)
+    return await repository.list_runs(
+        session, scenario_id=scenario_id, organization_id=organization_id
+    )
 
 
-async def get_run_metrics(session: AsyncSession, run_id: str) -> MetricsResponse:
-    run = await get_run(session, run_id)
+async def get_run_metrics(
+    session: AsyncSession,
+    run_id: str,
+    organization_id: str | None = None,
+) -> MetricsResponse:
+    run = await get_run(session, run_id, organization_id=organization_id)
     return run.metrics
 
 
-async def export_schedule_csv(session: AsyncSession, run_id: str) -> str:
-    run = await get_run(session, run_id)
+async def export_schedule_csv(
+    session: AsyncSession,
+    run_id: str,
+    organization_id: str | None = None,
+) -> str:
+    run = await get_run(session, run_id, organization_id=organization_id)
     if run.status in (SolverStatus.INFEASIBLE, SolverStatus.ERROR):
         raise ExportNotPermittedError(
             f"Cannot export schedule with status {run.status.value}"

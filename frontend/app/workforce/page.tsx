@@ -17,6 +17,8 @@ export default function WorkforcePage() {
   const [error, setError] = useState<string | null>(null);
   const [searchFilter, setSearchFilter] = useState<string>('');
   const [loadingSample, setLoadingSample] = useState<boolean>(false);
+  const [importing, setImporting] = useState<boolean>(false);
+  const [importMessage, setImportMessage] = useState<string | null>(null);
 
   const loadScenarioEmployees = useCallback(async (scenarioId: string) => {
     try {
@@ -66,7 +68,10 @@ export default function WorkforcePage() {
   }, [selectedScenarioId]);
 
   useEffect(() => {
-    fetchData();
+    const t = setTimeout(() => {
+      void fetchData();
+    }, 0);
+    return () => clearTimeout(t);
   }, [fetchData]);
 
   const handleScenarioChange = (scenarioId: string) => {
@@ -84,6 +89,31 @@ export default function WorkforcePage() {
       setError('Failed to load sample scenario');
     } finally {
       setLoadingSample(false);
+    }
+  };
+
+  const handleImportWorkbook = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setImporting(true);
+    setImportMessage(null);
+    setError(null);
+    try {
+      const created = await api.importWorkbook(file);
+      setImportMessage(`Imported "${created.name}" (${created.employees.length} employees, ${created.shifts.length} shifts).`);
+      setSelectedScenarioId(created.id);
+      await fetchData();
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === 'object' && 'errors' in err
+          ? JSON.stringify((err as { errors: unknown }).errors)
+          : err instanceof Error
+          ? err.message
+          : 'Failed to import Excel workbook.';
+      setError(msg);
+    } finally {
+      setImporting(false);
+      e.target.value = '';
     }
   };
 
@@ -179,17 +209,42 @@ export default function WorkforcePage() {
         title="Workforce Management"
         description="Personnel profiles, qualified skills, and shift availability limits."
         action={
-          employees.length === 0 ? (
-            <button
-              onClick={handleLoadSample}
-              disabled={loadingSample}
-              className="px-4 py-2 bg-slate-900 text-white rounded-full text-xs font-semibold hover:bg-slate-800 transition-colors disabled:opacity-50 shadow-2xs"
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={api.importTemplateUrl()}
+              download="ordivanta_import_template.xlsx"
+              className="px-3.5 py-2 bg-white border border-border text-slate-700 rounded-full text-xs font-semibold hover:bg-slate-50 transition-colors shadow-2xs"
             >
-              {loadingSample ? 'Loading…' : 'Load Sample Scenario'}
-            </button>
-          ) : undefined
+              Download .xlsx Template
+            </a>
+            <label className="px-3.5 py-2 bg-purple-700 text-white rounded-full text-xs font-semibold hover:bg-purple-800 transition-colors shadow-2xs cursor-pointer">
+              {importing ? 'Importing…' : 'Import Excel (.xlsx)'}
+              <input
+                type="file"
+                accept=".xlsx"
+                onChange={handleImportWorkbook}
+                disabled={importing}
+                className="hidden"
+              />
+            </label>
+            {employees.length === 0 && (
+              <button
+                onClick={handleLoadSample}
+                disabled={loadingSample}
+                className="px-4 py-2 bg-slate-900 text-white rounded-full text-xs font-semibold hover:bg-slate-800 transition-colors disabled:opacity-50 shadow-2xs"
+              >
+                {loadingSample ? 'Loading…' : 'Load Sample Scenario'}
+              </button>
+            )}
+          </div>
         }
       />
+
+      {importMessage && (
+        <div className="p-3.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-medium">
+          {importMessage}
+        </div>
+      )}
 
       {employees.length === 0 ? (
         <div className="bg-surface border border-border/80 rounded-3xl p-8 shadow-sm">

@@ -42,3 +42,10 @@ class QualificationPolicy(str, Enum):
     ANY = "ANY"
     ALL = "ALL"
     LEVEL_AND_CERTIFICATION = "LEVEL_AND_CERTIFICATION"
+
+
+class UserRole(str, Enum):
+    SHIFT_SUPERVISOR = "shift_supervisor"
+    PLANT_PLANNER = "plant_planner"
+    OPERATIONS_MANAGER = "operations_manager"
+    COMPLIANCE_AUDITOR = "compliance_auditor"

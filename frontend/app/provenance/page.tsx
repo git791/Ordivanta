@@ -254,8 +254,37 @@ const FALLBACK_MANIFEST = {
   ],
 };
 
+type ManifestDataset = typeof FALLBACK_MANIFEST.datasets[number] & {
+  id?: string;
+  official_name?: string;
+  original_file_format?: string;
+  worker_pool_min?: number | string;
+  worker_pool_max?: number | string;
+  task_count_min?: number | string;
+  tasks_cells_min?: number | string;
+  shift_count_min?: number | string;
+  instance_summary?: {
+    min_employees?: number | string;
+    max_employees?: number | string;
+    min_tasks?: number | string;
+    max_tasks?: number | string;
+  };
+  license_status?: string;
+  constraints?: {
+    fully_mapped?: string[];
+    partially_mapped?: string[];
+    unsupported_or_relaxed?: string[];
+    [key: string]: unknown;
+  };
+};
+
+type ManifestState = {
+  datasets: ManifestDataset[];
+  [key: string]: unknown;
+};
+
 export default function DatasetProvenancePage() {
-  const [manifest, setManifest] = useState<any>(FALLBACK_MANIFEST);
+  const [manifest, setManifest] = useState<ManifestState>(FALLBACK_MANIFEST as ManifestState);
   const [loading, setLoading] = useState<boolean>(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedDatasetId, setSelectedDatasetId] = useState<string>('shift_scheduling');
@@ -268,9 +297,9 @@ export default function DatasetProvenancePage() {
       try {
         const data = await api.getDatasetManifest();
         if (isMounted && data && Array.isArray(data.datasets) && data.datasets.length > 0) {
-          setManifest(data);
+          setManifest(data as ManifestState);
         }
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.warn('Backend dataset manifest fetch failed; using authoritative local manifest:', err);
         // Retain fallback manifest cleanly without crashing
       } finally {
@@ -298,10 +327,10 @@ export default function DatasetProvenancePage() {
 
   const datasetsList = manifest?.datasets || FALLBACK_MANIFEST.datasets;
   const selectedDataset =
-    datasetsList.find((d: any) => (d.id || d.dataset_id) === selectedDatasetId) || datasetsList[0];
+    datasetsList.find((d: ManifestDataset) => (d.id || d.dataset_id) === selectedDatasetId) || datasetsList[0];
 
   const syntheticDataset = datasetsList.find(
-    (d: any) => (d.id || d.dataset_id) === 'synthetic_manufacturing'
+    (d: ManifestDataset) => (d.id || d.dataset_id) === 'synthetic_manufacturing'
   ) || FALLBACK_MANIFEST.datasets[4];
 
   return (
@@ -405,7 +434,7 @@ export default function DatasetProvenancePage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border text-ink">
-              {datasetsList.map((d: any) => {
+              {datasetsList.map((d: ManifestDataset) => {
                 const dId = d.id || d.dataset_id;
                 const dName = d.official_name || d.name || dId;
                 const isSelected = dId === (selectedDataset?.id || selectedDataset?.dataset_id);

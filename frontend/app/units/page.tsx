@@ -43,7 +43,10 @@ export default function UnitsPage() {
   }, []);
 
   useEffect(() => {
-    fetchData();
+    const t = setTimeout(() => {
+      void fetchData();
+    }, 0);
+    return () => clearTimeout(t);
   }, [fetchData]);
 
   const handleLoadSample = async () => {

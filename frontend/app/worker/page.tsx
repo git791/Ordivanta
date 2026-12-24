@@ -34,19 +34,20 @@ export default function WorkerPortalPage() {
 
   // Load and subscribe to worker sync state
   useEffect(() => {
-    setWorkersState(getWorkersSyncState());
+    queueMicrotask(() => {
+      setWorkersState(getWorkersSyncState());
+      if (typeof window !== 'undefined') {
+        const params = new URLSearchParams(window.location.search);
+        const wId = params.get('worker');
+        if (wId && DEFAULT_WORKERS_DATA[wId]) {
+          setSelectedWorkerId(wId);
+        }
+      }
+    });
 
     const unsubscribe = subscribeWorkersSync((updated) => {
       setWorkersState(updated);
     });
-
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      const wId = params.get('worker');
-      if (wId && DEFAULT_WORKERS_DATA[wId]) {
-        setSelectedWorkerId(wId);
-      }
-    }
 
     return () => unsubscribe();
   }, []);

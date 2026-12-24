@@ -7,6 +7,8 @@ class EmployeeCreate(BaseModel):
     skills: list[str] = []
     available_shifts: list[str] = []
     max_hours: float
+    base_hourly_rate: float = 0.0
+    overtime_hourly_premium: float = 0.0
 
     @field_validator("max_hours")
     @classmethod
@@ -22,3 +24,5 @@ class EmployeeResponse(BaseModel):
     skills: list[str]
     available_shifts: list[str]
     max_hours: float
+    base_hourly_rate: float = 0.0
+    overtime_hourly_premium: float = 0.0

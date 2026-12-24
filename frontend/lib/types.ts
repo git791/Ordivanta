@@ -93,6 +93,10 @@ export interface SolveRequest {
   algorithm: Algorithm;
   objective: ObjectiveConfig;
   time_limit_seconds: number;
+  absent_employee_ids?: string[];
+  absenteeism_rate?: number;
+  demand_multiplier?: number;
+  overtime_enabled?: boolean;
 }
 
 export interface Assignment {
@@ -121,6 +125,7 @@ export interface MetricsResponse {
   objective_value: number | null;
   total_required_positions: number;
   total_filled_positions: number;
+  total_labor_cost?: number | null;
 }
 
 export interface SolveResponse {
@@ -134,6 +139,7 @@ export interface SolveResponse {
   metrics: MetricsResponse;
   violations: Violation[];
   warnings: string[];
+  explanations?: string[];
   created_at: string;
 }
 

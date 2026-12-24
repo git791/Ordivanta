@@ -62,7 +62,10 @@ export default function ScheduleRunDetailsPage() {
   }, [runId]);
 
   useEffect(() => {
-    fetchData();
+    const t = setTimeout(() => {
+      void fetchData();
+    }, 0);
+    return () => clearTimeout(t);
   }, [fetchData]);
 
   if (loading) {

@@ -118,33 +118,38 @@ export default function ScheduleBuilderPage() {
   }, [selectedScenarioId]);
 
   useEffect(() => {
-    fetchScenarios();
+    const t = setTimeout(() => {
+      void fetchScenarios();
+    }, 0);
+    return () => clearTimeout(t);
   }, [fetchScenarios]);
 
   // Load scenario details when selectedScenarioId changes
   useEffect(() => {
     if (!selectedScenarioId) {
-      setSelectedScenario(null);
-      return;
+      const t = setTimeout(() => setSelectedScenario(null), 0);
+      return () => clearTimeout(t);
     }
     let isCancelled = false;
-    setLoadingScenario(true);
-    api.getScenario(selectedScenarioId)
-      .then(sc => {
-        if (!isCancelled) setSelectedScenario(sc);
-      })
-      .catch(err => {
-        if (!isCancelled) {
-          console.error(err);
-          setError('Failed to load details for selected scenario.');
-        }
-      })
-      .finally(() => {
-        if (!isCancelled) setLoadingScenario(false);
-      });
-
+    const t = setTimeout(() => {
+      setLoadingScenario(true);
+      api.getScenario(selectedScenarioId)
+        .then(sc => {
+          if (!isCancelled) setSelectedScenario(sc);
+        })
+        .catch(err => {
+          if (!isCancelled) {
+            console.error(err);
+            setError('Failed to load details for selected scenario.');
+          }
+        })
+        .finally(() => {
+          if (!isCancelled) setLoadingScenario(false);
+        });
+    }, 0);
     return () => {
       isCancelled = true;
+      clearTimeout(t);
     };
   }, [selectedScenarioId]);
 
@@ -158,18 +163,21 @@ export default function ScheduleBuilderPage() {
   // Load instances when selectedDatasetId changes
   useEffect(() => {
     if (!selectedDatasetId) return;
-    setLoadingInstances(true);
-    api.getDatasetInstances(selectedDatasetId)
-      .then(insts => {
-        setInstances(insts || []);
-        if (insts && insts.length > 0) {
-          setSelectedInstanceId(insts[0].instance_id);
-        } else {
-          setSelectedInstanceId('');
-        }
-      })
-      .catch(err => console.error('Failed to load dataset instances:', err))
-      .finally(() => setLoadingInstances(false));
+    const t = setTimeout(() => {
+      setLoadingInstances(true);
+      api.getDatasetInstances(selectedDatasetId)
+        .then(insts => {
+          setInstances(insts || []);
+          if (insts && insts.length > 0) {
+            setSelectedInstanceId(insts[0].instance_id);
+          } else {
+            setSelectedInstanceId('');
+          }
+        })
+        .catch(err => console.error('Failed to load dataset instances:', err))
+        .finally(() => setLoadingInstances(false));
+    }, 0);
+    return () => clearTimeout(t);
   }, [selectedDatasetId]);
 
   // Load selected benchmark instance into active scenario

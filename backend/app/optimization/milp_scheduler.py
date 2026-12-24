@@ -152,9 +152,17 @@ class MILPScheduler(Scheduler):
                 )
 
             # 5. Objective terms definition
-            # Term A: Total scheduled hours (Non-Monetary Assignment Efficiency Proxy)
+            # Term A: Total scheduled hours (or monetary wage cost when configured & requested)
+            emp_rate_map = {e.id: e.base_hourly_rate for e in scenario.employees}
+            use_monetary_rates = config.include_assignment_cost and any(
+                r > 0 for r in emp_rate_map.values()
+            )
             active_vars = [
-                (shift_durations.get(s, 0.0), var)
+                (
+                    shift_durations.get(s, 0.0)
+                    * (emp_rate_map[i] if use_monetary_rates and emp_rate_map.get(i, 0.0) > 0 else 1.0),
+                    var,
+                )
                 for (i, j, s), var in x.items()
                 if isinstance(var, pulp.LpVariable)
             ]

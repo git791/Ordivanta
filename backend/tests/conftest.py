@@ -6,6 +6,7 @@ from sqlalchemy.ext.asyncio import create_async_engine, AsyncSession, async_sess
 
 from app.domain.models import Scenario, Employee, ProductionUnit, Shift, Demand
 from app.persistence.database import Base, get_session
+from app.auth import create_access_token
 from app.main import app
 
 
@@ -129,6 +130,34 @@ async def test_session():
 
 @pytest_asyncio.fixture
 async def async_client():
+    test_db_url = "sqlite+aiosqlite:///:memory:"
+    engine = create_async_engine(test_db_url, echo=False)
+    session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)
+
+    async with engine.begin() as conn:
+        await conn.run_sync(Base.metadata.create_all)
+
+    async def override_get_session():
+        async with session_factory() as session:
+            yield session
+
+    app.dependency_overrides[get_session] = override_get_session
+
+    token = create_access_token(subject="test_planner", role="plant_planner")
+    transport = ASGITransport(app=app)
+    async with AsyncClient(
+        transport=transport,
+        base_url="http://testserver",
+        headers={"Authorization": f"Bearer {token}"},
+    ) as client:
+        yield client
+
+    app.dependency_overrides.clear()
+    await engine.dispose()
+
+
+@pytest_asyncio.fixture
+async def unauth_client():
     test_db_url = "sqlite+aiosqlite:///:memory:"
     engine = create_async_engine(test_db_url, echo=False)
     session_factory = async_sessionmaker(engine, class_=AsyncSession, expire_on_commit=False)

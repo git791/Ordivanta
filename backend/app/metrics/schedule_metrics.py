@@ -58,6 +58,25 @@ def compute_metrics(
 
     spread = statistics.stdev(emp_hours.values()) if len(emp_hours) > 1 else None
 
+    # Compute monetary labor cost only when wage rates are explicitly configured
+    emp_map = {e.id: e for e in scenario.employees}
+    has_wage_rates = any(e.base_hourly_rate > 0 for e in scenario.employees)
+    total_labor_cost: float | None = None
+    if has_wage_rates and assignments:
+        cost_sum = 0.0
+        for emp_id, total_h in emp_hours.items():
+            emp = emp_map.get(emp_id)
+            if not emp or emp.base_hourly_rate <= 0:
+                continue
+            reg_cap = emp.regular_hours_limit if emp.regular_hours_limit is not None else emp.max_hours
+            reg_h = min(total_h, reg_cap)
+            ot_h = max(0.0, total_h - reg_cap)
+            ot_rate = emp.base_hourly_rate + (
+                emp.overtime_hourly_premium if emp.overtime_hourly_premium > 0 else emp.base_hourly_rate * 0.5
+            )
+            cost_sum += reg_h * emp.base_hourly_rate + ot_h * ot_rate
+        total_labor_cost = round(cost_sum, 2)
+
     return MetricsResponse(
         coverage_rate=round(coverage_rate, 4),
         unfilled_positions=unfilled,
@@ -68,5 +87,6 @@ def compute_metrics(
         objective_value=round(objective_value, 4) if objective_value is not None else None,
         total_required_positions=total_required,
         total_filled_positions=total_filled,
+        total_labor_cost=total_labor_cost,
     )
 

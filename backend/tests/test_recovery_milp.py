@@ -58,9 +58,32 @@ def test_recovery_milp_utilizes_overtime_when_opted_in():
     scenario = Scenario(id="ot_rec", name="OT Recovery", employees=[emp], units=[unit], shifts=shifts, demands=demands)
 
     scheduler = RecoveryMILPScheduler()
-    cfg = ObjectiveConfig(recovery_mode=True)
+    cfg = ObjectiveConfig(recovery_mode=True, min_rest_hours=0.0)
     outcome = scheduler.solve(scenario, cfg)
 
     assert outcome.status in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE)
     assert len(outcome.assignments) == 2
     assert outcome.objective_value == 0.0  # 0 shortage achieved thanks to OT
+
+
+def test_default_min_rest_hours_enforces_11h_gap():
+    unit = ProductionUnit(id="U1", name="Assembly", required_skills=[])
+    shifts = [
+        Shift(id="S1", name="Morning", start_time="2026-10-01T08:00:00", end_time="2026-10-01T16:00:00", duration_hours=8.0),
+        Shift(id="S2", name="Evening", start_time="2026-10-01T16:00:00", end_time="2026-10-02T00:00:00", duration_hours=8.0),
+    ]
+    emp = Employee(
+        id="E1", name="Worker 1", skills=[], available_shifts=["S1", "S2"],
+        max_hours=16.0, regular_hours_limit=8.0, overtime_opt_in=True, max_overtime_hours=8.0,
+    )
+    demands = [
+        Demand(unit_id="U1", shift_id="S1", required_headcount=1),
+        Demand(unit_id="U1", shift_id="S2", required_headcount=1),
+    ]
+    scenario = Scenario(id="rest_default", name="Default 11h Rest", employees=[emp], units=[unit], shifts=shifts, demands=demands)
+
+    cfg = ObjectiveConfig(recovery_mode=True)
+    assert cfg.min_rest_hours == 11.0
+    outcome = RecoveryMILPScheduler().solve(scenario, cfg)
+    assert outcome.status == SolverStatus.OPTIMAL
+    assert len(outcome.assignments) == 1  # Second back-to-back shift blocked by 11h rest default

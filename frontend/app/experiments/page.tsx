@@ -244,7 +244,10 @@ export default function ExperimentsPage() {
   }, [selectedScenarioId]);
 
   useEffect(() => {
-    fetchScenarios();
+    const t = setTimeout(() => {
+      void fetchScenarios();
+    }, 0);
+    return () => clearTimeout(t);
   }, [fetchScenarios]);
 
   // Load datasets on mount
@@ -259,38 +262,41 @@ export default function ExperimentsPage() {
   // Load instances when selectedDatasetId changes
   useEffect(() => {
     if (!selectedDatasetId) return;
-    setLoadingInstances(true);
-    api.getDatasetInstances(selectedDatasetId)
-      .then(insts => {
-        setInstances(insts || []);
-        if (insts && insts.length > 0) {
-          setSelectedInstanceId(insts[0].instance_id);
-        } else {
-          setSelectedInstanceId('');
-        }
-      })
-      .catch(err => {
-        console.warn('Failed to load dataset instances:', err);
-        setInstances([
-          {
-            instance_id: 'sample_mfg_1',
-            dataset_id: 'synthetic_manufacturing',
-            name: 'Detroit Plant #1 Sample (8 staff, 12 shifts)',
-            filename: 'detroit_sample.json',
-            employee_count: 8,
-            unit_count: 3,
-            shift_count: 12,
-            demand_count: 12,
-            horizon_days: 7,
-            compatibility_status: 'COMPATIBLE',
-            supported_constraints: ['Availability', 'Qualifications'],
-            unsupported_constraints: [],
-            notes: 'Default connected bridge scenario',
-          },
-        ]);
-        setSelectedInstanceId('sample_mfg_1');
-      })
-      .finally(() => setLoadingInstances(false));
+    const t = setTimeout(() => {
+      setLoadingInstances(true);
+      api.getDatasetInstances(selectedDatasetId)
+        .then(insts => {
+          setInstances(insts || []);
+          if (insts && insts.length > 0) {
+            setSelectedInstanceId(insts[0].instance_id);
+          } else {
+            setSelectedInstanceId('');
+          }
+        })
+        .catch(err => {
+          console.warn('Failed to load dataset instances:', err);
+          setInstances([
+            {
+              instance_id: 'sample_mfg_1',
+              dataset_id: 'synthetic_manufacturing',
+              name: 'Detroit Plant #1 Sample (8 staff, 12 shifts)',
+              filename: 'detroit_sample.json',
+              employee_count: 8,
+              unit_count: 3,
+              shift_count: 12,
+              demand_count: 12,
+              horizon_days: 7,
+              compatibility_status: 'COMPATIBLE',
+              supported_constraints: ['Availability', 'Qualifications'],
+              unsupported_constraints: [],
+              notes: 'Default connected bridge scenario',
+            },
+          ]);
+          setSelectedInstanceId('sample_mfg_1');
+        })
+        .finally(() => setLoadingInstances(false));
+    }, 0);
+    return () => clearTimeout(t);
   }, [selectedDatasetId]);
 
   const handleLoadBenchmark = async () => {
@@ -344,9 +350,15 @@ export default function ExperimentsPage() {
       } else {
         setAlnsRun(res);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.error('Solve failed:', err);
-      setError(err?.detail || err?.message || 'Optimization solver failed.');
+      const msg =
+        err && typeof err === 'object' && 'detail' in err
+          ? String((err as { detail: unknown }).detail)
+          : err instanceof Error
+          ? err.message
+          : 'Optimization solver failed.';
+      setError(msg);
     } finally {
       if (algo === 'milp') setRunningMilp(false);
       else if (algo === 'greedy') setRunningGreedy(false);

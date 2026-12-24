@@ -110,7 +110,7 @@ class ScenarioGenerationParams:
     demand_multiplier: float = 1.0
     overtime_enabled: bool = False
     strict_qualifications: bool = False
-    min_rest_hours: float = 0.0
+    min_rest_hours: float = 11.0
     qualification_policy: str = "ANY"
 
 

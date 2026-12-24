@@ -20,6 +20,104 @@ import {
   AdjustmentsHorizontalIcon,
 } from '@heroicons/react/24/outline';
 
+interface TaskAssignment {
+  worker_id: string;
+  worker_name?: string;
+  task_id: string;
+  task_name?: string;
+  start_minute: number;
+  end_minute: number;
+}
+
+interface TaskAlgoResult {
+  algorithm?: string;
+  status: string;
+  active_workers_count: number;
+  active_shifts_count?: number;
+  total_assigned: number;
+  total_tasks: number;
+  coverage_percentage: number;
+  runtime_seconds: number;
+  is_valid: boolean;
+  assignments: TaskAssignment[];
+}
+
+interface TaskSolveData {
+  primary_result?: TaskAlgoResult;
+  milp?: TaskAlgoResult;
+  alns?: TaskAlgoResult;
+  greedy?: TaskAlgoResult;
+  all_results?: {
+    milp?: TaskAlgoResult;
+    alns?: TaskAlgoResult;
+    greedy?: TaskAlgoResult;
+  };
+  tasks_count?: number;
+  workers_count?: number;
+  [key: string]: unknown;
+}
+
+interface BridgeTaskItem {
+  id: string;
+  name: string;
+  skill: string;
+  start_minute?: number;
+  end_minute?: number;
+  start_time?: string;
+  end_time?: string;
+  duration_minutes?: number;
+  [key: string]: unknown;
+}
+
+interface BridgeResultData {
+  narrative?: string;
+  workers?: Array<Record<string, unknown>>;
+  tasks?: BridgeTaskItem[];
+  milp_result?: TaskAlgoResult;
+  greedy_result?: TaskAlgoResult;
+  [key: string]: unknown;
+}
+
+interface RawScalabilityRow {
+  algorithm?: string;
+  status?: string;
+  shifts_count?: number;
+  active_workers_shifts?: number;
+  active_workers_count?: number;
+  assigned_tasks?: number;
+  tasks_assigned?: string;
+  total_assigned?: number;
+  total_tasks?: number;
+  coverage_pct?: number;
+  coverage_percentage?: number;
+  runtime_seconds?: number;
+  model_construction_seconds?: number;
+  solver_execution_seconds?: number;
+  peak_memory_mb?: number;
+  variables?: number;
+  constraints?: number;
+  is_valid?: boolean;
+}
+
+interface LargeScaleJobState {
+  job_id: string;
+  status: string;
+  progress: number;
+  progress_pct?: number;
+  current_step: string;
+  error?: string;
+  results?: RawScalabilityRow[] | Record<string, RawScalabilityRow>;
+  comparison_summary?: RawScalabilityRow[];
+  scenario_info?: {
+    workers?: number;
+    tasks?: number;
+    seed?: number;
+    algorithm?: string;
+    time_limit?: number;
+  };
+  [key: string]: unknown;
+}
+
 interface BenchmarkInstance {
   instance_id: string;
   name: string;
@@ -356,8 +454,8 @@ export default function TaskAllocationPage() {
   // Solving states
   const [solving, setSolving] = useState<boolean>(false);
   const [activeAlgorithm, setActiveAlgorithm] = useState<'ALL' | 'MILP' | 'GREEDY' | 'ALNS'>('ALL');
-  const [solveResponse, setSolveResponse] = useState<any | null>(null);
-  const [bridgeResult, setBridgeResult] = useState<any | null>(null);
+  const [solveResponse, setSolveResponse] = useState<TaskSolveData | null>(null);
+  const [bridgeResult, setBridgeResult] = useState<BridgeResultData | null>(null);
   const [bridging, setBridging] = useState<boolean>(false);
   const [selectedScheduleView, setSelectedScheduleView] = useState<'milp' | 'alns' | 'greedy'>('milp');
 
@@ -369,7 +467,7 @@ export default function TaskAllocationPage() {
   const [lsTimeLimit, setLsTimeLimit] = useState<number>(60);
   const [lsSeed, setLsSeed] = useState<number>(42);
   const [lsJobId, setLsJobId] = useState<string | null>(null);
-  const [lsJob, setLsJob] = useState<any | null>(null);
+  const [lsJob, setLsJob] = useState<LargeScaleJobState | null>(null);
   const [lsStarting, setLsStarting] = useState<boolean>(false);
   const [lsElapsed, setLsElapsed] = useState<number>(0);
   const [cloudNotice, setCloudNotice] = useState<string | null>(null);
@@ -424,7 +522,7 @@ export default function TaskAllocationPage() {
       setLsJobId(res.job_id);
       setLsJob(res);
       setLsStarting(false);
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn('Backend API unreachable (running on Vercel/cloud demo):', err);
       // Run interactive animated evaluation progression for Vercel preview
       setLsJobId('simulated_job_cloud');
@@ -492,8 +590,14 @@ export default function TaskAllocationPage() {
       await api.cancelLargeScaleJob(lsJobId);
       const updated = await api.getLargeScaleJobStatus(lsJobId);
       setLsJob(updated);
-    } catch (err: any) {
-      setError(err?.detail || err?.message || 'Failed to cancel benchmark job');
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === 'object' && 'detail' in err
+          ? String((err as { detail: unknown }).detail)
+          : err instanceof Error
+          ? err.message
+          : 'Failed to cancel benchmark job';
+      setError(msg);
     }
   };
 
@@ -513,11 +617,10 @@ export default function TaskAllocationPage() {
   const activeData = React.useMemo(() => {
     if (isRunning) return null;
     if (isCompleted && lsJob?.results) {
-      const items = Array.isArray(lsJob.results)
+      const items: RawScalabilityRow[] = Array.isArray(lsJob.results)
         ? lsJob.results
         : (lsJob.comparison_summary || Object.values(lsJob.results || {}));
-      const rawList = items.map((r: any) => ({
-        ...r,
+      const rawList: ScalabilityResultRow[] = items.map((r: RawScalabilityRow) => ({
         algorithm: r?.algorithm || 'Algorithm',
         status: r?.status || 'FEASIBLE',
         shifts_count: Number(r?.shifts_count ?? r?.active_workers_shifts ?? r?.active_workers_count ?? 0),
@@ -528,6 +631,8 @@ export default function TaskAllocationPage() {
         model_construction_seconds: Number(r?.model_construction_seconds ?? 0),
         solver_execution_seconds: Number(r?.solver_execution_seconds ?? 0),
         peak_memory_mb: Number(r?.peak_memory_mb ?? 0),
+        variables: Number(r?.variables ?? 0),
+        constraints: Number(r?.constraints ?? 0),
         is_valid: Boolean(r?.is_valid ?? true),
       }));
       return {
@@ -576,7 +681,7 @@ export default function TaskAllocationPage() {
         'constraints',
         'is_valid',
       ];
-      const rows = activeData.results.map((r: any) => [
+      const rows = activeData.results.map((r: ScalabilityResultRow) => [
         `"${r.algorithm}"`,
         r.status,
         r.shifts_count,
@@ -591,7 +696,7 @@ export default function TaskAllocationPage() {
         r.constraints || 0,
         r.is_valid,
       ]);
-      const csv = [headers.join(','), ...rows.map((row: any[]) => row.join(','))].join('\n');
+      const csv = [headers.join(','), ...rows.map((row: Array<string | number | boolean>) => row.join(','))].join('\n');
       const blob = new Blob([csv], { type: 'text/csv' });
       const url = URL.createObjectURL(blob);
       const a = document.createElement('a');
@@ -620,7 +725,7 @@ export default function TaskAllocationPage() {
         setBenchmarks(FALLBACK_TASK_BENCHMARKS);
         setSelectedInstanceId(FALLBACK_TASK_BENCHMARKS[datasetId][0].instance_id);
       }
-    } catch (err: any) {
+    } catch (err: unknown) {
       console.warn('Backend task benchmarks fetch failed; using authoritative fallback instances:', err);
       setBenchmarks(FALLBACK_TASK_BENCHMARKS);
       setSelectedInstanceId(FALLBACK_TASK_BENCHMARKS[datasetId][0].instance_id);
@@ -630,7 +735,10 @@ export default function TaskAllocationPage() {
   }, [datasetId]);
 
   useEffect(() => {
-    fetchBenchmarks();
+    const t = setTimeout(() => {
+      void fetchBenchmarks();
+    }, 0);
+    return () => clearTimeout(t);
   }, [fetchBenchmarks]);
 
   // Handle dataset switch
@@ -669,8 +777,14 @@ export default function TaskAllocationPage() {
         actionUrl: '/tasks',
         actionLabel: 'Inspect Allocation',
       });
-    } catch (err: any) {
-      setError(err?.detail || err?.message || 'Failed to solve task allocation');
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === 'object' && 'detail' in err
+          ? String((err as { detail: unknown }).detail)
+          : err instanceof Error
+          ? err.message
+          : 'Failed to solve task allocation';
+      setError(msg);
     } finally {
       setSolving(false);
     }
@@ -696,8 +810,14 @@ export default function TaskAllocationPage() {
         actionUrl: '/tasks',
         actionLabel: 'View Bridge Gantt',
       });
-    } catch (err: any) {
-      setError(err?.detail || err?.message || 'Failed to run connected workflow bridge');
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === 'object' && 'detail' in err
+          ? String((err as { detail: unknown }).detail)
+          : err instanceof Error
+          ? err.message
+          : 'Failed to run connected workflow bridge';
+      setError(msg);
     } finally {
       setBridging(false);
     }
@@ -885,7 +1005,7 @@ export default function TaskAllocationPage() {
                 </label>
                 <select
                   value={lsAlgo}
-                  onChange={(e: any) => setLsAlgo(e.target.value)}
+                  onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setLsAlgo(e.target.value as 'ALL' | 'MILP' | 'ALNS' | 'GREEDY')}
                   className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 font-medium text-slate-800 focus:outline-indigo-500"
                 >
                   <option value="ALL">Compare All 3 Algorithms</option>
@@ -901,7 +1021,7 @@ export default function TaskAllocationPage() {
                 </label>
                 <select
                   value={lsTimeLimit}
-                  onChange={(e: any) => setLsTimeLimit(Number(e.target.value))}
+                  onChange={(e: React.ChangeEvent<HTMLSelectElement>) => setLsTimeLimit(Number(e.target.value))}
                   className="w-full text-xs bg-slate-50 border border-slate-300 rounded-lg px-2.5 py-2 font-medium text-slate-800 focus:outline-indigo-500"
                 >
                   <option value={30}>30 Seconds (Fast Evaluation)</option>
@@ -1047,7 +1167,7 @@ export default function TaskAllocationPage() {
                 <div className="bg-white border border-border rounded-xl p-4 shadow-2xs">
                   <span className="text-xs text-slate-500 font-medium">Headcount Needed</span>
                   <p className="text-2xl font-bold text-slate-900 mt-1">
-                    {Math.min(...activeData.results.map((r: any) => r.shifts_count))} Shifts
+                    {Math.min(...activeData.results.map((r: ScalabilityResultRow) => r.shifts_count))} Shifts
                   </p>
                   <span className="text-[11px] text-emerald-600 font-medium mt-0.5 block">
                     Best-in-class active workers
@@ -1067,7 +1187,7 @@ export default function TaskAllocationPage() {
                 <div className="bg-white border border-border rounded-xl p-4 shadow-2xs">
                   <span className="text-xs text-slate-500 font-medium">Peak Memory (RAM)</span>
                   <p className="text-2xl font-bold text-indigo-700 mt-1">
-                    {Math.max(...activeData.results.map((r: any) => Number(r?.peak_memory_mb || 0)), 0).toFixed(1)} MB
+                    {Math.max(...activeData.results.map((r: ScalabilityResultRow) => Number(r?.peak_memory_mb || 0)), 0).toFixed(1)} MB
                   </p>
                   <span className="text-[11px] text-slate-500 font-medium mt-0.5 block">
                     Real tracemalloc measurement
@@ -1077,10 +1197,10 @@ export default function TaskAllocationPage() {
                 <div className="bg-white border border-border rounded-xl p-4 shadow-2xs">
                   <span className="text-xs text-slate-500 font-medium">Model Complexity</span>
                   <p className="text-2xl font-bold text-slate-900 mt-1">
-                    {(activeData.results.find((r: any) => r.variables > 0)?.variables || (activeData.workers === 1000 ? 628500 : 151700)).toLocaleString()}
+                    {(activeData.results.find((r: ScalabilityResultRow) => r.variables > 0)?.variables || (activeData.workers === 1000 ? 628500 : 151700)).toLocaleString()}
                   </p>
                   <span className="text-[11px] text-slate-500 font-medium mt-0.5 block">
-                    {(activeData.results.find((r: any) => r.constraints > 0)?.constraints || (activeData.workers === 1000 ? 297772 : 74254)).toLocaleString()} Maximal Cliques
+                    {(activeData.results.find((r: ScalabilityResultRow) => r.constraints > 0)?.constraints || (activeData.workers === 1000 ? 297772 : 74254)).toLocaleString()} Maximal Cliques
                   </span>
                 </div>
               </div>
@@ -1126,7 +1246,7 @@ export default function TaskAllocationPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 font-mono">
-                      {activeData.results.map((row: any) => {
+                      {activeData.results.map((row: ScalabilityResultRow) => {
                         const isMilp = row.algorithm.includes('MILP');
                         const isAlns = row.algorithm.includes('ALNS');
                         return (
@@ -1210,7 +1330,7 @@ export default function TaskAllocationPage() {
                   <div className="space-y-2">
                     <p>
                       <strong className="text-indigo-900">1. Maximal Clique Formulation:</strong> Rather than blindly creating
-                      pairwise conflict constraints (which generated over 10 million inequalities on 500 workers), Ordivanta's sweep-line
+                      pairwise conflict constraints (which generated over 10 million inequalities on 500 workers), Ordivanta&apos;s sweep-line
                       maximal clique algorithm identifies exact interval maximal cliques in O(N log N) time, achieving a 99.3% constraint reduction.
                     </p>
                     <p>
@@ -1419,9 +1539,9 @@ export default function TaskAllocationPage() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-100 text-slate-800">
-                {bridgeResult.tasks?.map((t: any, idx: number) => {
-                  const milpAssign = bridgeResult.milp_result?.assignments?.find((a: any) => a.task_id === t.id);
-                  const greedyAssign = bridgeResult.greedy_result?.assignments?.find((a: any) => a.task_id === t.id);
+                {bridgeResult.tasks?.map((t: BridgeTaskItem) => {
+                  const milpAssign = bridgeResult.milp_result?.assignments?.find((a: TaskAssignment) => a.task_id === t.id);
+                  const greedyAssign = bridgeResult.greedy_result?.assignments?.find((a: TaskAssignment) => a.task_id === t.id);
                   return (
                     <tr key={t.id} className="hover:bg-slate-50/80">
                       <td className="p-2.5 font-medium text-slate-900">{t.name}</td>
@@ -1454,7 +1574,6 @@ export default function TaskAllocationPage() {
         const milp = allRes.milp || (activeAlgorithm === 'MILP' ? primaryResult : null);
         const alns = allRes.alns || (activeAlgorithm === 'ALNS' ? primaryResult : null);
         const greedy = allRes.greedy || (activeAlgorithm === 'GREEDY' ? primaryResult : null);
-        const hasAllThree = Boolean(milp && alns && greedy);
 
         // Schedule to show in timeline table
         const activeScheduleResult =
@@ -1469,7 +1588,7 @@ export default function TaskAllocationPage() {
         return (
           <div className="space-y-6">
             {/* ─── HERO COMPARISON: 3 ALGORITHMS SIDE-BY-SIDE ──────────── */}
-            {hasAllThree ? (
+            {milp && alns && greedy ? (
               <div className="space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-gradient-to-r from-indigo-900 via-purple-900 to-slate-900 text-white p-4 rounded-xl shadow-xs">
                   <div>
@@ -1859,7 +1978,7 @@ export default function TaskAllocationPage() {
                   </div>
 
                   {/* Solver Tabs to switch view */}
-                  {hasAllThree && (
+                  {milp && alns && greedy && (
                     <div className="flex items-center bg-slate-100 p-0.5 rounded-lg border border-slate-200 text-xs font-medium">
                       <button
                         type="button"
@@ -1905,7 +2024,7 @@ export default function TaskAllocationPage() {
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-slate-100 text-slate-800 font-mono">
-                      {activeScheduleResult.assignments.slice(0, 40).map((a: any, i: number) => (
+                      {activeScheduleResult.assignments.slice(0, 40).map((a: TaskAssignment, i: number) => (
                         <tr key={`${a.worker_id}_${a.task_id}_${i}`} className="hover:bg-slate-50/80">
                           <td className="p-2.5 font-semibold text-slate-900 font-sans">{a.worker_name || a.worker_id}</td>
                           <td className="p-2.5 font-medium text-indigo-700 font-sans">{a.task_name || a.task_id}</td>

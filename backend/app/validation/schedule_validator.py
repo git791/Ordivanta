@@ -35,7 +35,7 @@ from app.domain.qualification import is_qualified, qualification_gap_reason
 def validate_assignments(
     assignments: list[Assignment],
     scenario: Scenario,
-    min_rest_hours: float = 0.0,
+    min_rest_hours: float = 11.0,
     qualification_policy: QualificationPolicy = QualificationPolicy.ANY,
     locked_assignments: list[Assignment] | None = None,
 ) -> ValidationResult:

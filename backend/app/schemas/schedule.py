@@ -10,7 +10,7 @@ class ObjectiveConfig(BaseModel):
     two_stage: bool = True
     two_stage_tolerance: float = 0.0
     proportional_fairness: bool = False
-    min_rest_hours: float = 0.0
+    min_rest_hours: float = 11.0
 
     # --- Phase 3: Qualification policy ---
     # Controls how employee skills are matched against unit requirements.
@@ -28,6 +28,10 @@ class SolveRequest(BaseModel):
     algorithm: Algorithm = Algorithm.MILP
     objective: ObjectiveConfig = ObjectiveConfig()
     time_limit_seconds: int = 60
+    absent_employee_ids: list[str] | None = None
+    absenteeism_rate: float | None = None
+    demand_multiplier: float | None = None
+    overtime_enabled: bool | None = None
 
 
 class AssignmentResponse(BaseModel):
@@ -56,6 +60,7 @@ class MetricsResponse(BaseModel):
     objective_value: float | None
     total_required_positions: int
     total_filled_positions: int
+    total_labor_cost: float | None = None
 
 
 class SolveResponse(BaseModel):
@@ -69,6 +74,7 @@ class SolveResponse(BaseModel):
     metrics: MetricsResponse
     violations: list[ViolationResponse]
     warnings: list[str] = []
+    explanations: list[str] = []
     created_at: datetime
 
 

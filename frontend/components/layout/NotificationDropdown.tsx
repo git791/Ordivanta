@@ -29,8 +29,9 @@ export default function NotificationDropdown() {
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    // Initial fetch
-    setNotifications(getNotifications());
+    queueMicrotask(() => {
+      setNotifications(getNotifications());
+    });
 
     // Subscribe to live updates across pages
     const unsubscribe = subscribeNotifications((updated) => {

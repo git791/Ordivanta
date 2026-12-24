@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from sqlalchemy.ext.asyncio import AsyncSession
 from app.domain.models import Scenario, Employee, ProductionUnit, Shift, Demand
 from app.schemas.scenario import (
@@ -38,6 +38,8 @@ def domain_to_response(scenario: Scenario) -> ScenarioResponse:
                 skills=e.skills,
                 available_shifts=e.available_shifts,
                 max_hours=e.max_hours,
+                base_hourly_rate=e.base_hourly_rate,
+                overtime_hourly_premium=e.overtime_hourly_premium,
             )
             for e in scenario.employees
         ],
@@ -72,7 +74,10 @@ def domain_to_response(scenario: Scenario) -> ScenarioResponse:
 
 
 async def create_scenario(
-    session: AsyncSession, data: ScenarioCreate
+    session: AsyncSession,
+    data: ScenarioCreate,
+    organization_id: str = repository.DEFAULT_ORG_ID,
+    plant_id: str = repository.DEFAULT_PLANT_ID,
 ) -> ScenarioResponse:
     scenario = Scenario(
         id=data.id,
@@ -84,6 +89,8 @@ async def create_scenario(
                 skills=e.skills,
                 available_shifts=e.available_shifts,
                 max_hours=e.max_hours,
+                base_hourly_rate=e.base_hourly_rate,
+                overtime_hourly_premium=e.overtime_hourly_premium,
             )
             for e in data.employees
         ],
@@ -113,33 +120,50 @@ async def create_scenario(
             )
             for d in data.demands
         ],
-        created_at=datetime.utcnow(),
+        created_at=datetime.now(timezone.utc).replace(tzinfo=None),
     )
-    await repository.save_scenario(session, scenario)
+    await repository.save_scenario(
+        session, scenario, organization_id=organization_id, plant_id=plant_id
+    )
     return domain_to_response(scenario)
 
 
-async def get_scenario_domain(session: AsyncSession, id: str) -> Scenario:
-    scenario = await repository.get_scenario(session, id)
+async def get_scenario_domain(
+    session: AsyncSession,
+    id: str,
+    organization_id: str | None = None,
+) -> Scenario:
+    scenario = await repository.get_scenario(session, id, organization_id=organization_id)
     if not scenario:
         raise ScenarioNotFoundError(f"Scenario '{id}' not found")
     return scenario
 
 
-async def get_scenario(session: AsyncSession, id: str) -> ScenarioResponse:
-    scenario = await get_scenario_domain(session, id)
+async def get_scenario(
+    session: AsyncSession,
+    id: str,
+    organization_id: str | None = None,
+) -> ScenarioResponse:
+    scenario = await get_scenario_domain(session, id, organization_id=organization_id)
     return domain_to_response(scenario)
 
 
-async def delete_scenario(session: AsyncSession, id: str) -> None:
-    deleted = await repository.delete_scenario(session, id)
+async def delete_scenario(
+    session: AsyncSession,
+    id: str,
+    organization_id: str | None = None,
+) -> None:
+    deleted = await repository.delete_scenario(session, id, organization_id=organization_id)
     if not deleted:
         raise ScenarioNotFoundError(f"Scenario '{id}' not found")
 
 
-async def list_scenarios(session: AsyncSession) -> list[ScenarioSummary]:
-    scenarios = await repository.list_scenarios(session)
-    if not scenarios:
+async def list_scenarios(
+    session: AsyncSession,
+    organization_id: str | None = None,
+) -> list[ScenarioSummary]:
+    scenarios = await repository.list_scenarios(session, organization_id=organization_id)
+    if not scenarios and (organization_id is None or organization_id == repository.DEFAULT_ORG_ID):
         from app.datasets.registry import dataset_registry
 
         for inst_id in [
@@ -151,17 +175,23 @@ async def list_scenarios(session: AsyncSession) -> list[ScenarioSummary]:
                 scenario, _ = dataset_registry.load_scenario(
                     "synthetic_manufacturing", inst_id
                 )
-                await repository.save_scenario(session, scenario)
+                await repository.save_scenario(
+                    session,
+                    scenario,
+                    organization_id=organization_id or repository.DEFAULT_ORG_ID,
+                )
             except Exception:
                 pass
-        scenarios = await repository.list_scenarios(session)
+        scenarios = await repository.list_scenarios(session, organization_id=organization_id)
     return scenarios
 
 
 async def validate_scenario_by_id(
-    session: AsyncSession, id: str
+    session: AsyncSession,
+    id: str,
+    organization_id: str | None = None,
 ) -> ValidationResponse:
-    scenario = await get_scenario_domain(session, id)
+    scenario = await get_scenario_domain(session, id, organization_id=organization_id)
     val_result = validate_scenario(scenario)
     return ValidationResponse(
         is_valid=val_result.is_valid,
@@ -188,7 +218,13 @@ async def validate_scenario_by_id(
     )
 
 
-async def load_sample_scenario(session: AsyncSession) -> ScenarioResponse:
+async def load_sample_scenario(
+    session: AsyncSession,
+    organization_id: str = repository.DEFAULT_ORG_ID,
+    plant_id: str = repository.DEFAULT_PLANT_ID,
+) -> ScenarioResponse:
     scenario = get_sample_scenario()
-    await repository.save_scenario(session, scenario)
+    await repository.save_scenario(
+        session, scenario, organization_id=organization_id, plant_id=plant_id
+    )
     return domain_to_response(scenario)

@@ -92,7 +92,7 @@ class TestMILPOvertimeConsent:
                 Demand(unit_id="U1", shift_id="S2", required_headcount=1),
             ],
         )
-        cfg = ObjectiveConfig()
+        cfg = ObjectiveConfig(min_rest_hours=0.0)
         outcome = MILPScheduler().solve(scn, cfg)
         # Only 1 shift (8h) can be worked → demand of 2 shifts → infeasible
         assert outcome.status == SolverStatus.INFEASIBLE
@@ -111,7 +111,7 @@ class TestMILPOvertimeConsent:
                 Demand(unit_id="U1", shift_id="S2", required_headcount=1),
             ],
         )
-        cfg = ObjectiveConfig()
+        cfg = ObjectiveConfig(min_rest_hours=0.0)
         outcome = MILPScheduler().solve(scn, cfg)
         assert outcome.status in (SolverStatus.OPTIMAL, SolverStatus.FEASIBLE)
         total_hours = sum(a.hours for a in outcome.assignments)

@@ -51,7 +51,10 @@ export default function SettingsPage() {
   }, []);
 
   useEffect(() => {
-    checkHealth();
+    const t = setTimeout(() => {
+      void checkHealth();
+    }, 0);
+    return () => clearTimeout(t);
   }, [checkHealth]);
 
   const isOnline = health?.status === 'ok' || health?.status === 'healthy' || health?.status === 'online';

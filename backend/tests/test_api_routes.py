@@ -3,6 +3,43 @@ from httpx import AsyncClient
 
 
 @pytest.mark.asyncio
+async def test_auth_required_and_login_flow(unauth_client: AsyncClient):
+    # Health endpoint remains public
+    res_health = await unauth_client.get("/api/health")
+    assert res_health.status_code == 200
+
+    # Protected endpoints reject unauthenticated requests
+    res_del = await unauth_client.delete("/api/scenarios/scenario_sample")
+    assert res_del.status_code == 401
+    assert res_del.json()["errors"][0]["code"] == "UNAUTHORIZED"
+
+    res_sample = await unauth_client.post("/api/scenarios/sample")
+    assert res_sample.status_code == 401
+
+    # Invalid login fails with 401
+    res_bad = await unauth_client.post(
+        "/api/auth/login",
+        json={"username": "planner", "password": "wrong-password"},
+    )
+    assert res_bad.status_code == 401
+    assert res_bad.json()["errors"][0]["code"] == "INVALID_CREDENTIALS"
+
+    # Valid login returns bearer token that unlocks protected endpoints
+    res_ok = await unauth_client.post(
+        "/api/auth/login",
+        json={"username": "planner", "password": "ordivanta-pilot-2026"},
+    )
+    assert res_ok.status_code == 200
+    token = res_ok.json()["access_token"]
+    res_me = await unauth_client.get(
+        "/api/auth/me",
+        headers={"Authorization": f"Bearer {token}"},
+    )
+    assert res_me.status_code == 200
+    assert res_me.json()["username"] == "planner"
+
+
+@pytest.mark.asyncio
 async def test_health_route(async_client: AsyncClient):
     response = await async_client.get("/api/health")
     assert response.status_code == 200
@@ -124,6 +161,7 @@ async def test_schedules_solve_and_export(async_client: AsyncClient):
             "primary": "feasibility",
             "include_assignment_cost": False,
             "fairness_weight": 0.0,
+            "min_rest_hours": 0.0,
         },
         "time_limit_seconds": 10,
     }

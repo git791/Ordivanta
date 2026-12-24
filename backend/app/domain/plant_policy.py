@@ -76,6 +76,14 @@ class LifecyclePolicySchema(BaseModel):
     freeze_horizon_hours: float = 24.0
 
 
+class PlantPolicyUpdateRequest(BaseModel):
+    name: str | None = None
+    working_hours: WorkingHoursPolicySchema | None = None
+    qualification: QualificationPolicyConfigSchema | None = None
+    labor_cost: LaborCostPolicySchema | None = None
+    lifecycle: LifecyclePolicySchema | None = None
+
+
 class PlantPolicyResponse(BaseModel):
     policy_id: str
     plant_id: str
