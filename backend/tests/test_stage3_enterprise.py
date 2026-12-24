@@ -169,3 +169,16 @@ async def test_prometheus_metrics_and_request_id(unauth_client: AsyncClient):
     assert res_m.status_code == 200
     assert "ordivanta_http_requests_total" in res_m.text
     assert "ordivanta_active_solve_jobs" in res_m.text
+
+
+def test_production_security_guard_rejects_defaults(monkeypatch):
+    monkeypatch.setattr(settings, "environment", "production")
+    with pytest.raises(RuntimeError, match="AUTH_SECRET_KEY"):
+        settings.validate_production_security()
+
+    monkeypatch.setattr(settings, "auth_secret_key", "strong-prod-secret-xyz")
+    with pytest.raises(RuntimeError, match="AUTH_ADMIN_PASSWORD"):
+        settings.validate_production_security()
+
+    monkeypatch.setattr(settings, "auth_admin_password", "strong-prod-pass-xyz")
+    settings.validate_production_security()

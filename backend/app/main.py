@@ -38,6 +38,7 @@ class NormalizePathMiddleware:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    settings.validate_production_security()
     await init_db()
     yield
 
