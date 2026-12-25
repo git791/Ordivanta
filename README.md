@@ -23,10 +23,10 @@ Ordivanta replaces brittle spreadsheet firefighting with a constraint-verified s
 
 ## 2. Product Walkthrough & Screenshots
 
-### Operations Dashboard
-Monitor active plant scenarios, solver status (`OPTIMAL`, `FEASIBLE`, `INFEASIBLE`, `NOT_SOLVED`), coverage rate, and independent validation results in one place.
+### Algorithm Experiments & Benchmark Suite
+Compare Exact MILP, Greedy Baseline, and ALNS across synthetic manufacturing scenarios and academic benchmarks.
 
-![Ordivanta Operations Dashboard](docs/figures/screenshot_dashboard_overview.png)
+![Ordivanta Algorithm Experiments](docs/figures/screenshot_experiments_suite.png)
 
 ### Same-Day Absence & Disruption Recovery
 Evaluate single-worker call-outs or facility-wide absenteeism and demand surges. The **Lexicographic Recovery MILP** prioritizes critical work cells and minimizes schedule churn compared to rebuilding from scratch.
