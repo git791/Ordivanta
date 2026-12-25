@@ -29,7 +29,8 @@ services:
       - DATABASE_URL=postgresql+asyncpg://ordivanta:${POSTGRES_PASSWORD:-ordivanta_dev_pass}@postgres:5432/ordivanta
       - ENVIRONMENT=production
       - ORDIVANTA_DATA_DIR=/app_data
-      - AUTH_SECRET_KEY=${AUTH_SECRET_KEY:-change-me-in-production}
+      - AUTH_SECRET_KEY=${AUTH_SECRET_KEY:?set AUTH_SECRET_KEY}
+      - AUTH_ADMIN_PASSWORD=${AUTH_ADMIN_PASSWORD:?set AUTH_ADMIN_PASSWORD}
     volumes:
       - ./data:/app_data:ro
     depends_on:
